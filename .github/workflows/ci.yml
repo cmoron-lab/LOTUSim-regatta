@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches:
-      - feat/multiplatform-harness
+      - main
 
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
       - run: uv run pytest -q
       - run: >-
           uv run --with ruff==0.16.1 ruff check
-          assets/blend/author_sail_shapes.py --select E4,E7,E9,F
+          . --select E4,E7,E9,F,B905
 
       - id: blender-cache
         uses: actions/cache@v6.1.0

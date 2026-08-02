@@ -11,7 +11,7 @@ Nothing here is done until these pass. Copy them; do not paraphrase them.
 
 | what | command | expected |
 |---|---|---|
-| unit tests | `uv run pytest -q` | `8 passed` |
+| unit tests | `uv run pytest -q` | `12 passed` |
 | physics oracle | `. ./env.sh && uv run regatta-oracle` | `ORACLE PASS`, 2/2 marks |
 | overlay builds | `. ./env.sh && colcon build --symlink-install` | `1 package finished` |
 | the full stack | `zsh -c './scripts/run_regatta.sh 400 smoke'` | `SMOKE PASS`, exit 0 |
@@ -113,6 +113,9 @@ src/regatta/            PURE python, stdlib only, no ROS -- uv project, pytest
 src/regatta_agents/     ROS edge: helmsman.py, colcon/ament_python
 scripts/                gz edge (smoke_rounds_marks.py) + the harness
 tests/                  pytest for the pure core
+assets/                 scenario assets and deterministic Blender sources
+.github/workflows/      CI for Python and Blender source verification
+docs/                   guides, decisions, measurements, and historical records
 ```
 
 The frontier is **what needs the system's ROS/gz Python**. `rclpy` and

@@ -17,6 +17,9 @@ SAILS = {
 }
 SHAPES = ("FilledPort", "FilledStarboard", "RipplePort", "RippleStarboard")
 RUDDER_PIVOT = Vector((0.0, -0.425, 0.0))
+CHORD_SAMPLE_INTERVALS = 100
+CHORD_SAMPLE_HALF_WIDTH = 0.03
+RIPPLE_PHASE_SPAN = 3.0 * math.pi  # 1.5 cycles from foot to head.
 CHORD_ROWS = {}
 
 
@@ -198,9 +201,13 @@ def author_sail(sail_name, amplitude):
         height = clamp((vertex.co.z - z_min) / (z_max - z_min), 0.0, 1.0)
         samples.append((height, vertex.co.y))
     CHORD_ROWS[sail_name] = []
-    for step in range(101):
-        height = step / 100.0
-        ys = [y for sample_height, y in samples if abs(sample_height - height) <= 0.03]
+    for step in range(CHORD_SAMPLE_INTERVALS + 1):
+        height = step / CHORD_SAMPLE_INTERVALS
+        ys = [
+            y
+            for sample_height, y in samples
+            if abs(sample_height - height) <= CHORD_SAMPLE_HALF_WIDTH
+        ]
         if not ys:
             raise AssertionError(
                 f"{sail_name}: no chord samples near normalised height {height:.2f}"
@@ -223,7 +230,7 @@ def author_sail(sail_name, amplitude):
         height = clamp((co.co.z - z_min) / (z_max - z_min), 0.0, 1.0)
         chord = chord_fraction(sail_name, co.co.y, height)
         envelope = math.sin(math.pi * height) * chord * chord
-        ripple = amplitude * envelope * math.sin(3.0 * math.pi * height)
+        ripple = amplitude * envelope * math.sin(RIPPLE_PHASE_SPAN * height)
         basis_offset = basis_offsets[index]
         anchored = math.isclose(envelope, 0.0, abs_tol=1e-9)
         if anchored:
@@ -305,7 +312,9 @@ def main():
         rudder = bpy.data.objects["Rudder"]
         if not all(
             math.isclose(value, expected, abs_tol=1e-6)
-            for value, expected in zip(rudder.location, RUDDER_PIVOT)
+            for value, expected in zip(
+                rudder.location, RUDDER_PIVOT, strict=True
+            )
         ):
             raise AssertionError(f"Rudder pivot moved: {tuple(rudder.location)}")
         for sail_name in SAILS:
