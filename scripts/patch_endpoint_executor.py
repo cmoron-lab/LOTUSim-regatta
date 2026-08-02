@@ -19,11 +19,13 @@ each owning a private SingleThreadedExecutor.
 Idempotent. Applies to the INSTALLED package inside the container:
   docker exec regatta python3 /lab/LOTUSim-regatta/scripts/patch_endpoint_executor.py
 """
-import py_compile
 import re
 import sys
+from pathlib import Path
 
-TARGET = "/lotusim_ws/install/lib/python3.12/site-packages/ros_tcp_endpoint/server.py"
+TARGET = Path(
+    "/lotusim_ws/install/lib/python3.12/site-packages/ros_tcp_endpoint/server.py"
+)
 
 NEW_SETUP = '''    def _spin_node(self, node):
         """Spin one node on its own daemon thread.
@@ -51,47 +53,57 @@ NEW_SETUP = '''    def _spin_node(self, node):
         threading.Event().wait()
 '''
 
+OLD_UNREGISTER = """\
+        if old_node is not None:
+            old_node.unregister()
+            if self.executor is not None:
+                self.executor.remove_node(old_node)"""
+NEW_UNREGISTER = """\
+        if old_node is not None:
+            old_node.unregister()"""
 
-def main() -> int:
-    src = open(TARGET).read()
-    if "_spin_node" in src:
-        print("already patched")
-        return 0
 
-    src = re.sub(
+def patch_source(src: str) -> str:
+    src, setup_count = re.subn(
         r"    def setup_executor\(self\):.*?(?=    def unregister_node)",
         NEW_SETUP + "\n",
         src,
         count=1,
         flags=re.S,
     )
+    if setup_count != 1:
+        raise RuntimeError(f"expected 1 setup_executor site, got {setup_count}")
 
-    # SysCommands: spin each dynamically registered node on its own thread
-    # instead of adding it to the (dead) central executor.
-    src, n = re.subn(
+    src, add_node_count = re.subn(
         r"^        if self\.tcp_server\.executor is not None:\n"
         r"            self\.tcp_server\.executor\.add_node\((new_\w+)\)$",
         r"        self.tcp_server._spin_node(\1)",
         src,
         flags=re.M,
     )
+    if add_node_count != 4:
+        raise RuntimeError(
+            f"expected 4 add_node sites, got {add_node_count}"
+        )
 
-    # unregister_node: the central executor no longer exists.
-    src = src.replace(
-        "        if old_node is not None:\n"
-        "            old_node.unregister()\n"
-        "            if self.executor is not None:\n"
-        "                self.executor.remove_node(old_node)",
-        "        if old_node is not None:\n"
-        "            old_node.unregister()",
-    )
+    unregister_count = src.count(OLD_UNREGISTER)
+    if unregister_count != 1:
+        raise RuntimeError(
+            f"expected 1 unregister_node site, got {unregister_count}"
+        )
+    src = src.replace(OLD_UNREGISTER, NEW_UNREGISTER, 1)
+    compile(src, str(TARGET), "exec")
+    return src
 
-    assert "_spin_node(self)" in src, "setup_executor replacement failed"
-    assert n == 4, f"expected 4 add_node sites, got {n}"
-    assert "executor.remove_node" not in src
 
-    open(TARGET, "w").write(src)
-    py_compile.compile(TARGET, doraise=True)
+def main() -> int:
+    src = TARGET.read_text(encoding="utf-8")
+    if "_spin_node" in src:
+        print("already patched")
+        return 0
+
+    src = patch_source(src)
+    TARGET.write_text(src, encoding="utf-8")
     print("patched OK (4 spinner sites)")
     return 0
 
